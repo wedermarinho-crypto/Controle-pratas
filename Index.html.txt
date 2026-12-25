@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <script>
+    window.SUPABASE_URL = 'https://pxuabosvvsjmrwdexuql.supabase.co';
+    window.SUPABASE_KEY = 'sb_publishable_COAsYd460XK-xwidRDEsdw_cDkiu-Cm';
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💎</text></svg>" />
+  <title>Controle de Pratas - Vendas e Parcelas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    .tab-active { color: #0f766e; font-weight: 600; }
+    .tab-inactive { color: #64748b; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-24">
+
+  <!-- Loading -->
+  <div id="loading-overlay" class="hidden fixed inset-0 bg-black/40 z-[60] flex items-center justify-center">
+    <div class="bg-white rounded-2xl px-6 py-4 shadow-xl flex items-center gap-3">
+      <div class="w-5 h-5 border-2 border-teal-700 border-t-transparent rounded-full animate-spin"></div>
+      <span class="text-sm font-semibold text-slate-700">Sincronizando...</span>
+    </div>
+  </div>
+
+  <!-- Tela de Login -->
+  <div id="tela-login" class="hidden fixed inset-0 bg-slate-100 z-50 flex items-center justify-center p-4">
+    <form onsubmit="fazerLogin(event)" class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="text-center">
+        <span class="text-4xl">💎</span>
+        <h1 class="text-xl font-bold text-slate-800 mt-2">Controle de Pratas</h1>
+        <p class="text-xs text-slate-500 mt-0.5">Entre com a conta do casal para sincronizar</p>
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">E-mail</label>
+        <input type="email" id="login-email" required placeholder="seu@email.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Senha</label>
+        <input type="password" id="login-senha" required placeholder="••••••••" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+      </div>
+      <p id="login-erro" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-200 rounded-lg p-2.5"></p>
+      <button type="submit" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-xl shadow transition">
+        Entrar no App
+      </button>
+    </form>
+  </div>
+
+  <!-- Cabeçalho -->
+  <header class="bg-teal-700 text-white shadow-md sticky top-0 z-20">
+    <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between gap-2">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight flex items-center gap-1.5">
+          <span>💎</span> Controle de Pratas
+        </h1>
+        <p id="subtitulo-status" class="text-[11px] text-teal-100">Vendas, Parcelas e Cobranças</p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="sincronizarManual()" id="btn-sync" title="Atualizar dados" class="hidden bg-teal-800/80 hover:bg-teal-900 text-white text-xs px-2 py-1.5 rounded-full">🔄</button>
+        <button type="button" onclick="abrirModalVendedor()" id="btn-vendedor-header" class="bg-teal-800/90 hover:bg-teal-900 border border-teal-500/50 text-white text-xs font-semibold px-2.5 py-1.5 rounded-full flex items-center gap-1 transition">
+          <span>👤</span>
+          <span id="nome-vendedor-header" class="max-w-[85px] truncate">Escolher</span>
+          <span class="text-[10px] opacity-80">▾</span>
+        </button>
+        <div id="badge-atraso-header" class="hidden bg-rose-500 text-white text-xs font-bold px-2 py-1 rounded-full shadow animate-pulse cursor-pointer" onclick="mudarAba('cobrancas', 'atrasadas')">0</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Container Principal -->
+  <main class="max-w-lg mx-auto p-4 space-y-4">
+
+    <!-- ABA 1: RELATÓRIOS -->
+    <section id="aba-relatorios" class="space-y-4">
+      <div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200 flex items-center justify-between">
+        <label for="filtro-mes-relatorio" class="text-sm font-semibold text-slate-700">Mês do Relatório:</label>
+        <input type="month" id="filtro-mes-relatorio" onchange="renderizarRelatorios()" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-500" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+          <p class="text-xs font-medium text-slate-500 uppercase">Vendido no Mês</p>
+          <p id="rel-total-vendido" class="text-xl font-bold text-slate-800 mt-1">R$ 0,00</p>
+          <p id="rel-qtd-vendas" class="text-xs text-slate-400 mt-1">0 vendas</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-emerald-200 bg-emerald-50/40">
+          <p class="text-xs font-medium text-emerald-700 uppercase">Recebido no Mês</p>
+          <p id="rel-total-recebido" class="text-xl font-bold text-emerald-700 mt-1">R$ 0,00</p>
+          <p id="rel-qtd-recebidas" class="text-xs text-emerald-600 mt-1">0 parcelas pagas</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+          <p class="text-xs font-medium text-amber-600 uppercase">Total a Receber (Geral)</p>
+          <p id="rel-total-aberto" class="text-lg font-bold text-amber-600 mt-1">R$ 0,00</p>
+          <p class="text-xs text-slate-400 mt-1">Parcelas futuras + atraso</p>
+        </div>
+        <div class="bg-white p-4 rounded-xl shadow-sm border border-rose-200 bg-rose-50/50 cursor-pointer" onclick="mudarAba('cobrancas', 'atrasadas')">
+          <p class="text-xs font-medium text-rose-700 uppercase">Em Atraso (Geral)</p>
+          <p id="rel-total-atrasado" class="text-lg font-bold text-rose-700 mt-1">R$ 0,00</p>
+          <p id="rel-qtd-atrasadas" class="text-xs text-rose-600 mt-1 underline">Ver cobranças →</p>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200">
+        <p class="text-xs font-bold text-slate-600 uppercase mb-2">👥 Vendas por Vendedor (no mês)</p>
+        <div id="rel-por-vendedor" class="grid grid-cols-2 gap-2 text-xs"></div>
+      </div>
+
+      <div id="box-lembretes-home" class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="font-bold text-slate-800 text-sm flex items-center gap-1.5"><span>🔔</span> Lembretes de Cobrança</h2>
+          <button onclick="mudarAba('cobrancas', 'atrasadas')" class="text-xs text-teal-700 font-semibold">Ver tudo</button>
+        </div>
+        <div id="lista-lembretes-home" class="space-y-2 text-sm"></div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <h2 class="font-bold text-slate-800 text-sm mb-3">💰 Recebimentos do Mês Selecionado</h2>
+        <div id="lista-recebimentos-mes" class="space-y-2 text-sm"></div>
+      </div>
+
+      <div class="bg-slate-200/70 rounded-xl p-3 flex flex-wrap gap-2 justify-between items-center text-xs">
+        <button onclick="carregarDadosExemplo()" class="bg-white border border-slate-300 px-3 py-1.5 rounded-lg font-medium text-slate-700 hover:bg-slate-50">+ Dados de Exemplo</button>
+        <div class="flex gap-2 items-center">
+          <button onclick="exportarBackup()" class="bg-white border border-slate-300 px-3 py-1.5 rounded-lg font-medium text-slate-700">Exportar Backup</button>
+          <button onclick="limparTudo()" class="text-rose-600 px-2 py-1.5 font-medium">Zerar App</button>
+          <button id="btn-logout" onclick="fazerLogout()" class="hidden text-slate-600 underline px-1 py-1.5 font-medium">Sair</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABA 2: COBRANÇAS -->
+    <section id="aba-cobrancas" class="hidden space-y-3">
+      <input type="text" id="busca-cobranca" oninput="renderizarCobrancas()" placeholder="🔍 Buscar por nome da cliente ou peça..." class="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button onclick="setFiltroCobranca('atrasadas')" id="filtro-atrasadas" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border"></button>
+        <button onclick="setFiltroCobranca('pendentes')" id="filtro-pendentes" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border"></button>
+        <button onclick="setFiltroCobranca('pagas')" id="filtro-pagas" class="px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border"></button>
+      </div>
+      <div id="lista-parcelas" class="space-y-3"></div>
+    </section>
+
+    <!-- ABA 3: NOVA VENDA / EDITAR VENDA -->
+    <section id="aba-nova-venda" class="hidden">
+      <form id="form-venda" onsubmit="salvarVenda(event)" class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between border-b pb-2">
+          <h2 id="titulo-form-venda" class="text-base font-bold text-slate-800">✨ Registrar Nova Venda</h2>
+          <button type="button" id="btn-cancelar-edicao" onclick="cancelarEdicao()" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-lg">Cancelar</button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Vendedor</label>
+          <div id="seletor-vendedor-venda" class="grid grid-cols-2 gap-2"></div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Cliente</label>
+          <div class="grid grid-cols-2 gap-2 mb-2.5">
+            <button type="button" onclick="buscarContatoCelular()" class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300 font-semibold py-2.5 px-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition shadow-sm">
+              <span>📇</span> Agenda do Celular
+            </button>
+            <button type="button" onclick="toggleNovoCliente()" id="btn-atalho-novo" class="bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-semibold py-2.5 px-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition">
+              <span>✍️</span> Digitar Novo
+            </button>
+          </div>
+          <p id="aviso-agenda" class="hidden mb-2.5 text-[11px] rounded-lg p-2.5 leading-relaxed border"></p>
+          <div id="box-select-cliente">
+            <select id="venda-cliente-id" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+              <option value="">Selecione um cliente já salvo...</option>
+            </select>
+          </div>
+          <div id="box-novo-cliente" class="hidden space-y-2.5 bg-slate-50 p-3 rounded-lg border border-slate-200">
+            <p class="text-[11px] font-semibold text-teal-800">Dados da nova cliente:</p>
+            <input type="text" id="novo-cliente-nome" placeholder="Nome completo da cliente" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+            <input type="tel" id="novo-cliente-whats" placeholder="WhatsApp com DDD (ex: 11999998888)" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <label class="text-xs font-semibold text-slate-600 uppercase">Peças Vendidas</label>
+            <span class="text-[11px] text-slate-400">Peça e valor unitário</span>
+          </div>
+          <div id="lista-itens-venda" class="space-y-2"></div>
+          <button type="button" onclick="adicionarItemVenda()" class="mt-2 w-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-dashed border-teal-300 font-semibold py-2 rounded-lg text-xs flex items-center justify-center gap-1 transition">
+            <span>➕</span> Adicionar outra peça
+          </button>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1.5">Foto do Produto (Opcional)</label>
+          <input type="file" id="input-foto-camera" accept="image/*" capture="environment" class="hidden" onchange="processarFotoSelecionada(event)" />
+          <input type="file" id="input-foto-galeria" accept="image/*" class="hidden" onchange="processarFotoSelecionada(event)" />
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="document.getElementById('input-foto-camera').click()" class="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold py-2.5 px-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition">
+              <span>📷</span> Tirar Foto
+            </button>
+            <button type="button" onclick="document.getElementById('input-foto-galeria').click()" class="bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold py-2.5 px-2 rounded-lg text-xs flex items-center justify-center gap-1.5 transition">
+              <span>🖼️</span> Da Galeria
+            </button>
+          </div>
+          <div id="preview-foto-box" class="hidden mt-2.5 flex items-center gap-3 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+            <img id="preview-foto-img" src="" alt="Foto da prata" class="w-16 h-16 object-cover rounded-lg border border-slate-300" />
+            <div class="flex-1">
+              <p class="text-xs font-semibold text-slate-700">Foto anexada</p>
+              <p class="text-[11px] text-slate-400">Será salva junto com a venda</p>
+            </div>
+            <button type="button" onclick="removerFotoSelecionada()" class="text-xs text-rose-600 font-semibold px-2 py-1 rounded hover:bg-rose-50">Remover</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Valor Total (R$)</label>
+            <input type="number" id="venda-valor" step="0.01" readonly placeholder="0.00" class="w-full border border-teal-200 bg-teal-50/70 text-teal-800 font-bold rounded-lg px-3 py-2.5 text-sm focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Data da Compra</label>
+            <input type="date" id="venda-data" required onchange="sugerirPrimeiroVencimento()" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Parcelas</label>
+            <select id="venda-parcelas" onchange="atualizarPreviewParcelas()" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+              <option value="1">1x (À vista / Único)</option>
+              <option value="2">2x</option>
+              <option value="3" selected>3x</option>
+              <option value="4">4x</option>
+              <option value="5">5x</option>
+              <option value="6">6x</option>
+              <option value="7">7x</option>
+              <option value="8">8x</option>
+              <option value="9">9x</option>
+              <option value="10">10x</option>
+              <option value="11">11x</option>
+              <option value="12">12x</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">1º Vencimento</label>
+            <input type="date" id="venda-primeiro-vencimento" required onchange="atualizarPreviewParcelas()" class="w-full border border-slate-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+        </div>
+
+        <p id="aviso-edicao-parcelas" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5 leading-relaxed"></p>
+
+        <div id="preview-parcelas" class="bg-teal-50 border border-teal-200 rounded-lg p-3 text-xs space-y-1 hidden">
+          <p class="font-bold text-teal-800 mb-1">Prévia das parcelas a gerar:</p>
+          <div id="preview-parcelas-lista" class="space-y-1 text-teal-900"></div>
+        </div>
+
+        <button type="submit" id="btn-salvar-venda" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-xl shadow transition">
+          Salvar Venda e Gerar Parcelas
+        </button>
+      </form>
+    </section>
+
+    <!-- ABA 4: HISTÓRICO DE VENDAS -->
+    <section id="aba-vendas" class="hidden space-y-3">
+      <div class="flex justify-between items-center">
+        <h2 class="text-base font-bold text-slate-800">🛍️ Histórico de Vendas</h2>
+        <span id="total-vendas-badge" class="text-xs font-semibold bg-slate-200 text-slate-700 px-2.5 py-1 rounded-full">0 vendas</span>
+      </div>
+      <div id="lista-vendas" class="space-y-3"></div>
+    </section>
+
+  </main>
+
+  <!-- Modal Vendedor -->
+  <div id="modal-vendedor" onclick="tentarFecharModalVendedor()" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4" onclick="event.stopPropagation()">
+      <div class="text-center">
+        <span class="text-3xl">💎</span>
+        <h2 class="text-lg font-bold text-slate-800 mt-1">Quem está usando agora?</h2>
+        <p class="text-xs text-slate-500">Toque no seu nome para continuar</p>
+      </div>
+      <div id="modal-vendedores-botoes" class="grid grid-cols-2 gap-3"></div>
+      <label class="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
+        <input type="checkbox" id="check-lembrar-vendedor" checked class="w-4 h-4 accent-teal-700 rounded" />
+        <span class="text-xs font-medium text-slate-700">Manter salvo neste celular (não perguntar toda vez)</span>
+      </label>
+      <div class="border-t border-slate-100 pt-3">
+        <button type="button" onclick="toggleEditarNomesVendedores()" class="w-full text-xs font-semibold text-teal-700 hover:underline flex items-center justify-center gap-1">
+          <span>✏️</span> Editar nomes dos vendedores
+        </button>
+        <div id="box-editar-nomes" class="hidden mt-3 space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nome do Vendedor 1</label>
+            <input type="text" id="input-nome-vendedor-0" placeholder="Ex: João" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-0.5">Nome do Vendedor 2</label>
+            <input type="text" id="input-nome-vendedor-1" placeholder="Ex: Maria" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <button type="button" onclick="salvarNomesVendedores()" class="w-full bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold py-2.5 rounded-lg">Salvar Nomes</button>
+        </div>
+      </div>
+      <button type="button" id="btn-fechar-modal-vendedor" onclick="tentarFecharModalVendedor()" class="hidden w-full text-xs text-slate-500 font-medium py-1">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- Modal Foto -->
+  <div id="modal-foto" onclick="fecharModalFoto()" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full overflow-hidden shadow-2xl" onclick="event.stopPropagation()">
+      <img id="modal-foto-img" src="" alt="Foto ampliada" class="w-full max-h-[70vh] object-contain bg-slate-900" />
+      <div class="p-3 flex items-center justify-between gap-2">
+        <p id="modal-foto-legenda" class="text-xs font-semibold text-slate-700"></p>
+        <button onclick="fecharModalFoto()" class="bg-slate-200 text-slate-800 text-xs font-bold px-3 py-1.5 rounded-lg">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Navegação Inferior -->
+  <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-lg z-30">
+    <div class="max-w-lg mx-auto grid grid-cols-4 h-16">
+      <button onclick="mudarAba('relatorios')" id="nav-relatorios" class="flex flex-col items-center justify-center text-xs tab-active">
+        <span class="text-xl mb-0.5">📊</span><span>Relatórios</span>
+      </button>
+      <button onclick="mudarAba('cobrancas')" id="nav-cobrancas" class="flex flex-col items-center justify-center text-xs tab-inactive relative">
+        <span class="text-xl mb-0.5">💸</span><span>Cobranças</span>
+        <span id="nav-badge-atraso" class="hidden absolute top-1.5 right-5 bg-rose-500 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">0</span>
+      </button>
+      <button onclick="mudarAba('nova-venda')" id="nav-nova-venda" class="flex flex-col items-center justify-center text-xs tab-inactive">
+        <span class="text-xl mb-0.5">➕</span><span>Nova Venda</span>
+      </button>
+      <button onclick="mudarAba('vendas')" id="nav-vendas" class="flex flex-col items-center justify-center text-xs tab-inactive">
+        <span class="text-xl mb-0.5">💎</span><span>Vendas</span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const SUPABASE_URL = (window.SUPABASE_URL || '').trim();
+    const SUPABASE_KEY = (window.SUPABASE_KEY || '').trim();
+
+    const usarNuvem = Boolean(SUPABASE_URL && SUPABASE_KEY && window.supabase);
+    const sb = usarNuvem ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+    const STORAGE_KEY = 'pratas_app_v1';
+    const VENDEDOR_SALVO_KEY = 'pratas_vendedor_salvo';
+
+    let db = {
+      vendedores: ['Vendedor 1', 'Vendedor 2'],
+      clientes: [],
+      vendas: [],
+      parcelas: []
+    };
+
+    let abaAtual = 'relatorios';
+    let filtroCobrancaAtual = 'atrasadas';
+    let criandoNovoCliente = false;
+    let fotoAtualBase64 = null;
+    let editandoVendaId = null;
+    let itensVendaAtual = [{ nome: '', valor: '' }];
+    let vendedorAtivoIdx = null;
+    let vendedorVendaIdx = 0;
+
+    function mostrarLoading(ativo) {
+      document.getElementById('loading-overlay').classList.toggle('hidden', !ativo);
+    }
+
+    function vendaParaSql(v) {
+      return {
+        id: v.id,
+        vendedor_idx: v.vendedorIdx ?? null,
+        cliente_id: v.clienteId,
+        itens: v.itens || [],
+        descricao: v.descricao || '',
+        foto: v.foto || null,
+        valor_total: Number(v.valorTotal),
+        data_compra: v.dataCompra,
+        qtd_parcelas: Number(v.qtdParcelas)
+      };
+    }
+
+    function vendaDoSql(r) {
+      return {
+        id: r.id,
+        vendedorIdx: r.vendedor_idx,
+        clienteId: r.cliente_id,
+        itens: Array.isArray(r.itens) ? r.itens : [],
+        descricao: r.descricao || '',
+        foto: r.foto || null,
+        valorTotal: Number(r.valor_total),
+        dataCompra: r.data_compra,
+        qtdParcelas: Number(r.qtd_parcelas)
+      };
+    }
+
+    function parcelaParaSql(p) {
+      return {
+        id: p.id,
+        venda_id: p.vendaId,
+        numero: Number(p.numero),
+        total_parcelas: Number(p.totalParcelas),
+        valor: Number(p.valor),
+        vencimento: p.vencimento,
+        data_pagamento: p.dataPagamento || null
+      };
+    }
+
+    function parcelaDoSql(r) {
+      return {
+        id: r.id,
+        vendaId: r.venda_id,
+        numero: Number(r.numero),
+        totalParcelas: Number(r.total_parcelas),
+        valor: Number(r.valor),
+        vencimento: r.vencimento,
+        dataPagamento: r.data_pagamento || null
+      };
+    }
+
+    async function inicializarApp() {
+      if (usarNuvem) {
+        document.getElementById('btn-sync').classList.remove('hidden');
+        document.getElementById('btn-logout').classList.remove('hidden');
+        document.getElementById('subtitulo-status').textContent = '☁️ Sincronizado na Nuvem';
+
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) {
+          document.getElementById('tela-login').classList.remove('hidden');
+          return;
+        }
+        await carregarDadosNuvem();
+      } else {
+        carregarDBLocal();
+      }
+
+      inicializarVendedor();
+      atualizarBadgesAtraso();
+      renderizarTelaAtual();
+    }
+
+    async function fazerLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-senha').value;
+      const errEl = document.getElementById('login-erro');
+      errEl.classList.add('hidden');
+
+      mostrarLoading(true);
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      mostrarLoading(false);
+
+      if (error) {
+        errEl.textContent = 'E-mail ou senha incorretos. Confira no painel Authentication do Supabase.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('tela-login').classList.add('hidden');
+      await carregarDadosNuvem();
+      inicializarVendedor();
+      atualizarBadgesAtraso();
+      renderizarTelaAtual();
+    }
+
+    async function fazerLogout() {
+      if (!confirm('Deseja sair da conta?')) return;
+      await sb.auth.signOut();
+      location.reload();
+    }
+
+    async function carregarDadosNuvem() {
+      mostrarLoading(true);
+      try {
+        const [resCfg, resCli, resVen, resPar] = await Promise.all([
+          sb.from('config').select('*').eq('id', 'geral').maybeSingle(),
+          sb.from('clientes').select('*'),
+          sb.from('vendas').select('*'),
+          sb.from('parcelas').select('*')
+        ]);
+
+        if (resCfg.error) throw resCfg.error;
+        if (resCli.error) throw resCli.error;
+        if (resVen.error) throw resVen.error;
+        if (resPar.error) throw resPar.error;
+
+        db.vendedores = (resCfg.data && Array.isArray(resCfg.data.vendedores) && resCfg.data.vendedores.length >= 2)
+          ? resCfg.data.vendedores
+          : ['Vendedor 1', 'Vendedor 2'];
+        db.clientes = resCli.data || [];
+        db.vendas = (resVen.data || []).map(vendaDoSql);
+        db.parcelas = (resPar.data || []).map(parcelaDoSql);
+      } catch (err) {
+        console.error(err);
+        alert('Erro ao buscar dados da nuvem: ' + (err.message || err));
+      } finally {
+        mostrarLoading(false);
+      }
+    }
+
+    async function sincronizarManual() {
+      if (!usarNuvem) return;
+      await carregarDadosNuvem();
+      atualizarHeaderVendedor();
+      atualizarBadgesAtraso();
+      renderizarTelaAtual();
+    }
+
+    function carregarDBLocal() {
+      const salvo = localStorage.getItem(STORAGE_KEY);
+      if (salvo) db = JSON.parse(salvo);
+      if (!db.vendedores || db.vendedores.length < 2) db.vendedores = ['Vendedor 1', 'Vendedor 2'];
+    }
+
+    function salvarDBLocal() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+        atualizarBadgesAtraso();
+        return true;
+      } catch (err) {
+        alert('Memória local cheia! Conecte ao Supabase para salvar na nuvem.');
+        return false;
+      }
+    }
+
+    function renderizarTelaAtual() {
+      if (abaAtual === 'relatorios') renderizarRelatorios();
+      if (abaAtual === 'cobrancas') renderizarCobrancas();
+      if (abaAtual === 'nova-venda') prepararFormularioVenda(Boolean(editandoVendaId));
+      if (abaAtual === 'vendas') renderizarVendas();
+    }
+
+    function inicializarVendedor() {
+      const salvo = localStorage.getItem(VENDEDOR_SALVO_KEY);
+      if (salvo === '0' || salvo === '1') {
+        vendedorAtivoIdx = Number(salvo);
+        vendedorVendaIdx = vendedorAtivoIdx;
+        atualizarHeaderVendedor();
+      } else {
+        abrirModalVendedor();
+      }
+    }
+
+    function nomeVendedor(idx) {
+      if (idx === 0 || idx === 1) return db.vendedores[idx] || `Vendedor ${idx + 1}`;
+      return null;
+    }
+
+    function atualizarHeaderVendedor() {
+      document.getElementById('nome-vendedor-header').textContent = nomeVendedor(vendedorAtivoIdx) || 'Escolher';
+    }
+
+    function abrirModalVendedor() {
+      renderizarBotoesModalVendedor();
+      document.getElementById('box-editar-nomes').classList.add('hidden');
+      const temSalvo = localStorage.getItem(VENDEDOR_SALVO_KEY) !== null;
+      document.getElementById('check-lembrar-vendedor').checked = (vendedorAtivoIdx === null) ? true : temSalvo;
+      document.getElementById('btn-fechar-modal-vendedor').classList.toggle('hidden', vendedorAtivoIdx === null);
+      document.getElementById('modal-vendedor').classList.remove('hidden');
+    }
+
+    function renderizarBotoesModalVendedor() {
+      document.getElementById('modal-vendedores-botoes').innerHTML = [0, 1].map(idx => {
+        const ativo = vendedorAtivoIdx === idx;
+        return `
+          <button type="button" onclick="selecionarVendedorAtivo(${idx})" class="p-4 rounded-xl border-2 text-center transition flex flex-col items-center gap-1.5 ${
+            ativo ? 'border-teal-600 bg-teal-50 text-teal-900 shadow-sm' : 'border-slate-200 bg-white hover:border-teal-400 text-slate-800'
+          }">
+            <span class="text-2xl">${idx === 0 ? '👤' : '👥'}</span>
+            <span class="font-bold text-sm truncate max-w-full">${escapeHtml(db.vendedores[idx])}</span>
+            ${ativo ? '<span class="text-[10px] font-semibold text-teal-700 bg-teal-100 px-2 py-0.5 rounded-full">Ativo</span>' : ''}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selecionarVendedorAtivo(idx) {
+      vendedorAtivoIdx = idx;
+      vendedorVendaIdx = idx;
+      if (document.getElementById('check-lembrar-vendedor').checked) {
+        localStorage.setItem(VENDEDOR_SALVO_KEY, String(idx));
+      } else {
+        localStorage.removeItem(VENDEDOR_SALVO_KEY);
+      }
+      document.getElementById('modal-vendedor').classList.add('hidden');
+      atualizarHeaderVendedor();
+      if (abaAtual === 'nova-venda' && !editandoVendaId) renderizarSeletorVendedorVenda();
+    }
+
+    function tentarFecharModalVendedor() {
+      if (vendedorAtivoIdx !== null) document.getElementById('modal-vendedor').classList.add('hidden');
+    }
+
+    function toggleEditarNomesVendedores() {
+      const box = document.getElementById('box-editar-nomes');
+      if (box.classList.contains('hidden')) {
+        document.getElementById('input-nome-vendedor-0').value = db.vendedores[0];
+        document.getElementById('input-nome-vendedor-1').value = db.vendedores[1];
+      }
+      box.classList.toggle('hidden');
+    }
+
+    async function salvarNomesVendedores() {
+      const n0 = document.getElementById('input-nome-vendedor-0').value.trim() || 'Vendedor 1';
+      const n1 = document.getElementById('input-nome-vendedor-1').value.trim() || 'Vendedor 2';
+      db.vendedores = [n0, n1];
+
+      if (usarNuvem) {
+        mostrarLoading(true);
+        const { error } = await sb.from('config').upsert({ id: 'geral', vendedores: db.vendedores });
+        mostrarLoading(false);
+        if (error) {
+          alert('Erro ao salvar nomes: ' + error.message);
+          return;
+        }
+      } else {
+        salvarDBLocal();
+      }
+
+      document.getElementById('box-editar-nomes').classList.add('hidden');
+      renderizarBotoesModalVendedor();
+      atualizarHeaderVendedor();
+      renderizarTelaAtual();
+    }
+
+    function renderizarSeletorVendedorVenda() {
+      document.getElementById('seletor-vendedor-venda').innerHTML = [0, 1].map(idx => {
+        const sel = vendedorVendaIdx === idx;
+        return `
+          <button type="button" onclick="selecionarVendedorVenda(${idx})" class="py-2 px-3 rounded-lg border text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+            sel ? 'bg-teal-700 text-white border-teal-700 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-300 hover:bg-slate-100'
+          }">
+            <span>👤</span><span class="truncate">${escapeHtml(db.vendedores[idx])}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selecionarVendedorVenda(idx) {
+      vendedorVendaIdx = idx;
+      renderizarSeletorVendedorVenda();
+    }
+
+    function gerarId() { return Date.now().toString(36) + Math.random().toString(36).substring(2, 7); }
+    function hojeStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function mesAtualStr() { return hojeStr().substring(0, 7); }
+    function formatarMoeda(valor) { return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }); }
+    function formatarDataBR(dataStr) {
+      if (!dataStr) return '-';
+      const [ano, mes, dia] = dataStr.split('-');
+      return `${dia}/${mes}/${ano}`;
+    }
+    function adicionarMeses(dataStr, meses) {
+      const [ano, mes, dia] = dataStr.split('-').map(Number);
+      const novaData = new Date(ano, (mes - 1) + meses, 1);
+      const ultimoDia = new Date(novaData.getFullYear(), novaData.getMonth() + 1, 0).getDate();
+      return `${novaData.getFullYear()}-${String(novaData.getMonth() + 1).padStart(2, '0')}-${String(Math.min(dia, ultimoDia)).padStart(2, '0')}`;
+    }
+    function diferencaDias(dMenor, dMaior) {
+      const [a1, m1, d1] = dMenor.split('-').map(Number);
+      const [a2, m2, d2] = dMaior.split('-').map(Number);
+      return Math.round((new Date(a2, m2 - 1, d2) - new Date(a1, m1 - 1, d1)) / (1000 * 60 * 60 * 24));
+    }
+    function escapeHtml(t) { const d = document.createElement('div'); d.textContent = t || ''; return d.innerHTML; }
+    function limparTelefoneBR(telefone) {
+      let num = (telefone || '').replace(/\D/g, '');
+      if (num.startsWith('55') && (num.length === 12 || num.length === 13)) num = num.substring(2);
+      if (num.startsWith('0')) {
+        if (num.length === 11 || num.length === 12) num = num.substring(1);
+        else if (num.length === 13 || num.length === 14) num = num.substring(3);
+      }
+      return num;
+    }
+    function mostrarAvisoAgenda(mensagem, tipo = 'aviso') {
+      const aviso = document.getElementById('aviso-agenda');
+      aviso.textContent = mensagem;
+      aviso.className = 'mb-2.5 text-[11px] rounded-lg p-2.5 leading-relaxed border ' + (
+        tipo === 'sucesso' ? 'text-emerald-800 bg-emerald-50 border-emerald-200' : 'text-amber-800 bg-amber-50 border-amber-200'
+      );
+      aviso.classList.remove('hidden');
+    }
+
+    function renderizarItensVenda() {
+      document.getElementById('lista-itens-venda').innerHTML = itensVendaAtual.map((item, idx) => `
+        <div class="flex gap-2 items-center bg-slate-50 p-2 rounded-lg border border-slate-200">
+          <input type="text" required placeholder="Peça ${idx + 1} (ex: Corrente)" value="${escapeHtml(item.nome)}" oninput="atualizarItemVenda(${idx}, 'nome', this.value)" class="flex-1 min-w-0 border border-slate-300 rounded-lg px-2.5 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          <div class="relative w-28 shrink-0">
+            <span class="absolute left-2.5 top-2.5 text-xs text-slate-400 font-semibold">R$</span>
+            <input type="number" step="0.01" min="0.01" required placeholder="0,00" value="${item.valor}" oninput="atualizarItemVenda(${idx}, 'valor', this.value)" class="w-full border border-slate-300 rounded-lg pl-7 pr-2 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          ${itensVendaAtual.length > 1 ? `<button type="button" onclick="removerItemVenda(${idx})" class="text-rose-500 hover:bg-rose-100 w-8 h-8 rounded-lg flex items-center justify-center font-bold shrink-0">✕</button>` : ''}
+        </div>
+      `).join('');
+    }
+    function atualizarItemVenda(idx, campo, valor) {
+      if (!itensVendaAtual[idx]) return;
+      itensVendaAtual[idx][campo] = valor;
+      if (campo === 'valor') recalcularTotalVenda();
+    }
+    function adicionarItemVenda() { itensVendaAtual.push({ nome: '', valor: '' }); renderizarItensVenda(); recalcularTotalVenda(); }
+    function removerItemVenda(idx) {
+      if (itensVendaAtual.length <= 1) return;
+      itensVendaAtual.splice(idx, 1);
+      renderizarItensVenda();
+      recalcularTotalVenda();
+    }
+    function recalcularTotalVenda() {
+      const soma = itensVendaAtual.reduce((acc, i) => { const v = parseFloat(i.valor); return acc + (isNaN(v) || v < 0 ? 0 : v); }, 0);
+      document.getElementById('venda-valor').value = soma > 0 ? soma.toFixed(2) : '';
+      atualizarPreviewParcelas();
+    }
+
+    function processarFotoSelecionada(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxTam = 600;
+        let w = img.width, h = img.height;
+        if (w > maxTam || h > maxTam) {
+          if (w > h) { h = Math.round((h * maxTam) / w); w = maxTam; }
+          else { w = Math.round((w * maxTam) / h); h = maxTam; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        fotoAtualBase64 = canvas.toDataURL('image/jpeg', 0.7);
+        document.getElementById('preview-foto-img').src = fotoAtualBase64;
+        document.getElementById('preview-foto-box').classList.remove('hidden');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); alert('Não foi possível carregar esta imagem.'); };
+      img.src = url;
+    }
+    function removerFotoSelecionada() {
+      fotoAtualBase64 = null;
+      document.getElementById('input-foto-camera').value = '';
+      document.getElementById('input-foto-galeria').value = '';
+      document.getElementById('preview-foto-img').src = '';
+      document.getElementById('preview-foto-box').classList.add('hidden');
+    }
+    function abrirModalFoto(vendaId) {
+      const v = db.vendas.find(x => x.id === vendaId);
+      if (!v || !v.foto || !v.foto.startsWith('data:image/')) return;
+      document.getElementById('modal-foto-img').src = v.foto;
+      document.getElementById('modal-foto-legenda').textContent = v.descricao;
+      document.getElementById('modal-foto').classList.remove('hidden');
+    }
+    function fecharModalFoto() { document.getElementById('modal-foto').classList.add('hidden'); document.getElementById('modal-foto-img').src = ''; }
+
+    async function buscarContatoCelular() {
+      document.getElementById('aviso-agenda').classList.add('hidden');
+      if (!window.isSecureContext) {
+        toggleNovoCliente(true);
+        mostrarAvisoAgenda('Para abrir a agenda do celular, abra o link https:// no Chrome do Android.');
+        return;
+      }
+      if (!('contacts' in navigator && 'ContactsManager' in window)) {
+        toggleNovoCliente(true);
+        mostrarAvisoAgenda('Este navegador não permite puxar a agenda direto (funciona no Chrome do Android). Preencha manualmente abaixo.');
+        return;
+      }
+      try {
+        const contatos = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+        if (contatos && contatos.length > 0) {
+          const contato = contatos[0];
+          const nome = (contato.name && contato.name[0]) ? contato.name[0].trim() : '';
+          const telLimpo = limparTelefoneBR((contato.tel && contato.tel[0]) ? contato.tel[0] : '');
+          const existente = db.clientes.find(c =>
+            (telLimpo && limparTelefoneBR(c.whatsapp) === telLimpo) ||
+            (nome && c.nome.toLowerCase() === nome.toLowerCase())
+          );
+          if (existente) {
+            toggleNovoCliente(false);
+            document.getElementById('venda-cliente-id').value = existente.id;
+            mostrarAvisoAgenda(`Cliente "${existente.nome}" já estava cadastrada e foi selecionada!`, 'sucesso');
+          } else {
+            toggleNovoCliente(true);
+            if (nome) document.getElementById('novo-cliente-nome').value = nome;
+            if (telLimpo) document.getElementById('novo-cliente-whats').value = telLimpo;
+            mostrarAvisoAgenda('Contato importado da agenda! Confira os dados abaixo.', 'sucesso');
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          toggleNovoCliente(true);
+          mostrarAvisoAgenda('Não foi possível abrir a agenda neste aparelho. Preencha manualmente abaixo.');
+        }
+      }
+    }
+
+    function statusParcela(p) {
+      if (p.dataPagamento) return 'paga';
+      if (p.vencimento < hojeStr()) return 'atrasada';
+      return 'pendente';
+    }
+    function calcularParcelas(valorTotal, qtd, primeiroVencimento) {
+      const totalCentavos = Math.round(Number(valorTotal) * 100);
+      const base = Math.floor(totalCentavos / qtd);
+      const resto = totalCentavos - (base * qtd);
+      const lista = [];
+      for (let i = 0; i < qtd; i++) {
+        lista.push({
+          numero: i + 1,
+          totalParcelas: qtd,
+          valor: (base + (i === qtd - 1 ? resto : 0)) / 100,
+          vencimento: adicionarMeses(primeiroVencimento, i)
+        });
+      }
+      return lista;
+    }
+    function linkWhatsApp(cliente, venda, parcela) {
+      if (!cliente || !cliente.whatsapp) return null;
+      let num = limparTelefoneBR(cliente.whatsapp);
+      if (num.length === 10 || num.length === 11) num = '55' + num;
+      const sit = statusParcela(parcela) === 'atrasada' ? `venceu dia ${formatarDataBR(parcela.vencimento)}` : `vence dia ${formatarDataBR(parcela.vencimento)}`;
+      const msg = `Oi ${cliente.nome.split(' ')[0]}, tudo bem? 😊 Passando para lembrar da parcela ${parcela.numero}/${parcela.totalParcelas} das suas pratas (${venda.descricao}), no valor de ${formatarMoeda(parcela.valor)}, que ${sit}. Qualquer dúvida estou à disposição! 💎`;
+      return `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+    }
+
+    function mudarAba(aba, subFiltro = null, manterEdicao = false) {
+      if (!manterEdicao) editandoVendaId = null;
+      abaAtual = aba;
+      ['relatorios', 'cobrancas', 'nova-venda', 'vendas'].forEach(id => {
+        document.getElementById(`aba-${id}`).classList.toggle('hidden', id !== aba);
+        const nav = document.getElementById(`nav-${id}`);
+        nav.classList.toggle('tab-active', id === aba);
+        nav.classList.toggle('tab-inactive', id !== aba);
+      });
+      if (subFiltro) filtroCobrancaAtual = subFiltro;
+      renderizarTelaAtual();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function atualizarBadgesAtraso() {
+      const atrasadas = db.parcelas.filter(p => statusParcela(p) === 'atrasada').length;
+      const h = document.getElementById('badge-atraso-header');
+      const n = document.getElementById('nav-badge-atraso');
+      if (atrasadas > 0) {
+        h.textContent = `${atrasadas}⚠`; h.classList.remove('hidden');
+        n.textContent = atrasadas; n.classList.remove('hidden');
+      } else {
+        h.classList.add('hidden'); n.classList.add('hidden');
+      }
+    }
+
+    function renderizarRelatorios() {
+      const inputMes = document.getElementById('filtro-mes-relatorio');
+      if (!inputMes.value) inputMes.value = mesAtualStr();
+      const mesSel = inputMes.value;
+
+      const vendasMes = db.vendas.filter(v => v.dataCompra.startsWith(mesSel));
+      const totalVendidoMes = vendasMes.reduce((acc, v) => acc + v.valorTotal, 0);
+      const recebidasMes = db.parcelas.filter(p => p.dataPagamento && p.dataPagamento.startsWith(mesSel));
+      const totalRecebidoMes = recebidasMes.reduce((acc, p) => acc + p.valor, 0);
+      const totalAberto = db.parcelas.filter(p => !p.dataPagamento).reduce((acc, p) => acc + p.valor, 0);
+      const atrasadas = db.parcelas.filter(p => statusParcela(p) === 'atrasada');
+      const totalAtrasado = atrasadas.reduce((acc, p) => acc + p.valor, 0);
+
+      document.getElementById('rel-total-vendido').textContent = formatarMoeda(totalVendidoMes);
+      document.getElementById('rel-qtd-vendas').textContent = `${vendasMes.length} venda(s)`;
+      document.getElementById('rel-total-recebido').textContent = formatarMoeda(totalRecebidoMes);
+      document.getElementById('rel-qtd-recebidas').textContent = `${recebidasMes.length} parcela(s) paga(s)`;
+      document.getElementById('rel-total-aberto').textContent = formatarMoeda(totalAberto);
+      document.getElementById('rel-total-atrasado').textContent = formatarMoeda(totalAtrasado);
+      document.getElementById('rel-qtd-atrasadas').textContent = `${atrasadas.length} atrasada(s) →`;
+
+      document.getElementById('rel-por-vendedor').innerHTML = [0, 1].map(idx => {
+        const doV = vendasMes.filter(v => v.vendedorIdx === idx);
+        const soma = doV.reduce((acc, v) => acc + v.valorTotal, 0);
+        return `
+          <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100">
+            <p class="font-semibold text-slate-700 truncate">👤 ${escapeHtml(db.vendedores[idx])}</p>
+            <p class="text-sm font-bold text-teal-700 mt-0.5">${formatarMoeda(soma)}</p>
+            <p class="text-[11px] text-slate-400">${doV.length} venda(s)</p>
+          </div>
+        `;
+      }).join('');
+
+      const hoje = hojeStr();
+      const urgentes = db.parcelas.filter(p => !p.dataPagamento && diferencaDias(hoje, p.vencimento) <= 3).sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+      const divLembretes = document.getElementById('lista-lembretes-home');
+      if (urgentes.length === 0) {
+        divLembretes.innerHTML = `<p class="text-slate-400 text-xs py-2">Nenhuma parcela vencida ou vencendo nos próximos 3 dias. 🎉</p>`;
+      } else {
+        divLembretes.innerHTML = urgentes.slice(0, 5).map(p => {
+          const venda = db.vendas.find(v => v.id === p.vendaId);
+          const cliente = db.clientes.find(c => c.id === venda?.clienteId);
+          const atraso = diferencaDias(p.vencimento, hoje);
+          const badge = atraso > 0
+            ? `<span class="text-[11px] font-bold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full">${atraso}d atraso</span>`
+            : (atraso === 0
+              ? `<span class="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">Vence hoje</span>`
+              : `<span class="text-[11px] font-bold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">Em ${Math.abs(atraso)}d</span>`);
+          const wa = linkWhatsApp(cliente, venda, p);
+          return `
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+              <div>
+                <p class="font-semibold text-slate-800">${escapeHtml(cliente?.nome)} ${badge}</p>
+                <p class="text-xs text-slate-500">Parcela ${p.numero}/${p.totalParcelas} • ${formatarMoeda(p.valor)} (${formatarDataBR(p.vencimento)})</p>
+              </div>
+              <div class="flex gap-1.5">
+                ${wa ? `<a href="${wa}" target="_blank" class="bg-emerald-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Cobrar</a>` : ''}
+                <button onclick="darBaixaParcela('${p.id}')" class="bg-teal-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Pagar</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const divReceb = document.getElementById('lista-recebimentos-mes');
+      if (recebidasMes.length === 0) {
+        divReceb.innerHTML = `<p class="text-slate-400 text-xs">Nenhum pagamento registrado neste mês.</p>`;
+      } else {
+        divReceb.innerHTML = recebidasMes.sort((a, b) => b.dataPagamento.localeCompare(a.dataPagamento)).map(p => {
+          const venda = db.vendas.find(v => v.id === p.vendaId);
+          const cliente = db.clientes.find(c => c.id === venda?.clienteId);
+          return `
+            <div class="flex justify-between items-center border-b border-slate-100 pb-2 last:border-0 last:pb-0">
+              <div>
+                <p class="font-medium text-slate-800">${escapeHtml(cliente?.nome)}</p>
+                <p class="text-xs text-slate-500">${escapeHtml(venda?.descricao)} (${p.numero}/${p.totalParcelas}) • Pago em ${formatarDataBR(p.dataPagamento)}</p>
+              </div>
+              <span class="font-bold text-emerald-700">${formatarMoeda(p.valor)}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function setFiltroCobranca(filtro) { filtroCobrancaAtual = filtro; renderizarCobrancas(); }
+
+    function renderizarCobrancas() {
+      const busca = (document.getElementById('busca-cobranca').value || '').toLowerCase();
+      const qtdAtrasadas = db.parcelas.filter(p => statusParcela(p) === 'atrasada').length;
+      const qtdPendentes = db.parcelas.filter(p => !p.dataPagamento).length;
+      const qtdPagas = db.parcelas.filter(p => !!p.dataPagamento).length;
+
+      const btns = {
+        atrasadas: { el: 'filtro-atrasadas', txt: `🔴 Atrasadas (${qtdAtrasadas})`, ativo: 'bg-rose-600 text-white border-rose-600' },
+        pendentes: { el: 'filtro-pendentes', txt: `⏳ Todas Pendentes (${qtdPendentes})`, ativo: 'bg-teal-700 text-white border-teal-700' },
+        pagas:     { el: 'filtro-pagas',     txt: `✅ Pagas (${qtdPagas})`, ativo: 'bg-emerald-600 text-white border-emerald-600' }
+      };
+      Object.keys(btns).forEach(k => {
+        const b = document.getElementById(btns[k].el);
+        b.textContent = btns[k].txt;
+        b.className = `px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${filtroCobrancaAtual === k ? btns[k].ativo : 'bg-white text-slate-600 border-slate-300'}`;
+      });
+
+      let lista = db.parcelas.filter(p => {
+        const st = statusParcela(p);
+        if (filtroCobrancaAtual === 'atrasadas') return st === 'atrasada';
+        if (filtroCobrancaAtual === 'pendentes') return !p.dataPagamento;
+        if (filtroCobrancaAtual === 'pagas') return !!p.dataPagamento;
+        return true;
+      });
+      if (busca) {
+        lista = lista.filter(p => {
+          const venda = db.vendas.find(v => v.id === p.vendaId);
+          const cliente = db.clientes.find(c => c.id === venda?.clienteId);
+          return (cliente?.nome || '').toLowerCase().includes(busca) || (venda?.descricao || '').toLowerCase().includes(busca);
+        });
+      }
+      lista.sort((a, b) => filtroCobrancaAtual === 'pagas' ? (b.dataPagamento || '').localeCompare(a.dataPagamento || '') : a.vencimento.localeCompare(b.vencimento));
+
+      const container = document.getElementById('lista-parcelas');
+      if (lista.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-8 text-center text-slate-400 text-sm border border-slate-200">Nenhuma parcela encontrada neste filtro.</div>`;
+        return;
+      }
+
+      const hoje = hojeStr();
+      container.innerHTML = lista.map(p => {
+        const venda = db.vendas.find(v => v.id === p.vendaId);
+        const cliente = db.clientes.find(c => c.id === venda?.clienteId);
+        const st = statusParcela(p);
+        const vendNome = nomeVendedor(venda?.vendedorIdx);
+
+        let borda = 'border-slate-200';
+        let statusTag = `<span class="text-xs font-semibold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">Vence ${formatarDataBR(p.vencimento)}</span>`;
+        if (st === 'atrasada') {
+          const dias = diferencaDias(p.vencimento, hoje);
+          borda = 'border-rose-300 bg-rose-50/30';
+          statusTag = `<span class="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">Atrasada há ${dias} dia(s) (${formatarDataBR(p.vencimento)})</span>`;
+        } else if (st === 'paga') {
+          borda = 'border-emerald-200';
+          statusTag = `<span class="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Pago em ${formatarDataBR(p.dataPagamento)}</span>`;
+        }
+
+        const wa = linkWhatsApp(cliente, venda, p);
+        const temFoto = venda?.foto && venda.foto.startsWith('data:image/');
+        return `
+          <div class="bg-white rounded-xl p-4 shadow-sm border ${borda} space-y-2.5">
+            <div class="flex justify-between items-start gap-2.5">
+              <div class="flex items-start gap-2.5">
+                ${temFoto ? `<img src="${venda.foto}" onclick="abrirModalFoto('${venda.id}')" alt="Foto" class="w-11 h-11 object-cover rounded-lg border border-slate-200 cursor-pointer shrink-0" />` : ''}
+                <div>
+                  <h3 class="font-bold text-slate-800">${escapeHtml(cliente?.nome)}</h3>
+                  <p class="text-xs text-slate-500">${escapeHtml(venda?.descricao)} • Parcela <b>${p.numero}/${p.totalParcelas}</b></p>
+                  ${vendNome ? `<p class="text-[11px] text-slate-400">Vendedor: ${escapeHtml(vendNome)}</p>` : ''}
+                </div>
+              </div>
+              <span class="text-base font-bold text-slate-800 whitespace-nowrap">${formatarMoeda(p.valor)}</span>
+            </div>
+            <div class="flex items-center justify-between flex-wrap gap-2 pt-1">
+              ${statusTag}
+              <div class="flex gap-2 ml-auto">
+                ${st !== 'paga' ? `
+                  ${wa ? `<a href="${wa}" target="_blank" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1">💬 Cobrar</a>` : ''}
+                  <button onclick="darBaixaParcela('${p.id}')" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-3 py-2 rounded-lg">✔ Receber</button>
+                ` : `<button onclick="estornarParcela('${p.id}')" class="text-xs text-slate-500 underline px-2 py-1">Desfazer pagamento</button>`}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function darBaixaParcela(parcelaId) {
+      const p = db.parcelas.find(x => x.id === parcelaId);
+      if (!p) return;
+      const novaData = hojeStr();
+
+      if (usarNuvem) {
+        mostrarLoading(true);
+        const { error } = await sb.from('parcelas').update({ data_pagamento: novaData }).eq('id', parcelaId);
+        mostrarLoading(false);
+        if (error) { alert('Erro ao registrar pagamento: ' + error.message); return; }
+      }
+      p.dataPagamento = novaData;
+      if (!usarNuvem) salvarDBLocal();
+      atualizarBadgesAtraso();
+      renderizarTelaAtual();
+    }
+
+    async function estornarParcela(parcelaId) {
+      if (!confirm('Deseja marcar esta parcela como pendente novamente?')) return;
+      const p = db.parcelas.find(x => x.id === parcelaId);
+      if (!p) return;
+
+      if (usarNuvem) {
+        mostrarLoading(true);
+        const { error } = await sb.from('parcelas').update({ data_pagamento: null }).eq('id', parcelaId);
+        mostrarLoading(false);
+        if (error) { alert('Erro ao estornar: ' + error.message); return; }
+      }
+      p.dataPagamento = null;
+      if (!usarNuvem) salvarDBLocal();
+      atualizarBadgesAtraso();
+      renderizarCobrancas();
+    }
+
+    function prepararFormularioVenda(modoEdicao = false) {
+      const select = document.getElementById('venda-cliente-id');
+      const clientesOrdenados = [...db.clientes].sort((a, b) => a.nome.localeCompare(b.nome));
+      select.innerHTML = `<option value="">Selecione um cliente já salvo...</option>` +
+        clientesOrdenados.map(c => `<option value="${c.id}">${escapeHtml(c.nome)} (${escapeHtml(c.whatsapp || 'sem whats')})</option>`).join('');
+
+      document.getElementById('aviso-agenda').classList.add('hidden');
+      document.getElementById('aviso-edicao-parcelas').classList.add('hidden');
+
+      if (!modoEdicao) {
+        document.getElementById('form-venda').reset();
+        removerFotoSelecionada();
+        document.getElementById('titulo-form-venda').textContent = '✨ Registrar Nova Venda';
+        document.getElementById('btn-salvar-venda').textContent = 'Salvar Venda e Gerar Parcelas';
+        document.getElementById('btn-cancelar-edicao').classList.add('hidden');
+        vendedorVendaIdx = vendedorAtivoIdx !== null ? vendedorAtivoIdx : 0;
+        renderizarSeletorVendedorVenda();
+        itensVendaAtual = [{ nome: '', valor: '' }];
+        renderizarItensVenda();
+        recalcularTotalVenda();
+        criandoNovoCliente = false;
+        toggleNovoCliente(db.clientes.length === 0);
+        document.getElementById('venda-data').value = hojeStr();
+        sugerirPrimeiroVencimento();
+      } else {
+        document.getElementById('titulo-form-venda').textContent = '✏️ Editar Venda';
+        document.getElementById('btn-salvar-venda').textContent = 'Salvar Alterações';
+        document.getElementById('btn-cancelar-edicao').classList.remove('hidden');
+      }
+      atualizarPreviewParcelas();
+    }
+
+    function editarVenda(vendaId) {
+      const venda = db.vendas.find(v => v.id === vendaId);
+      if (!venda) return;
+      const parcelas = db.parcelas.filter(p => p.vendaId === vendaId).sort((a, b) => a.numero - b.numero);
+      const pagas = parcelas.filter(p => !!p.dataPagamento).length;
+
+      editandoVendaId = vendaId;
+      mudarAba('nova-venda', null, true);
+
+      vendedorVendaIdx = (venda.vendedorIdx === 0 || venda.vendedorIdx === 1) ? venda.vendedorIdx : (vendedorAtivoIdx !== null ? vendedorAtivoIdx : 0);
+      renderizarSeletorVendedorVenda();
+      criandoNovoCliente = false;
+      toggleNovoCliente(false);
+      document.getElementById('venda-cliente-id').value = venda.clienteId;
+
+      itensVendaAtual = (venda.itens && venda.itens.length > 0)
+        ? venda.itens.map(i => ({ nome: i.nome, valor: i.valor }))
+        : [{ nome: venda.descricao || '', valor: venda.valorTotal || '' }];
+      renderizarItensVenda();
+      recalcularTotalVenda();
+
+      document.getElementById('venda-data').value = venda.dataCompra;
+      document.getElementById('venda-parcelas').value = venda.qtdParcelas;
+      document.getElementById('venda-primeiro-vencimento').value = parcelas[0]?.vencimento || adicionarMeses(venda.dataCompra, 1);
+
+      if (venda.foto && venda.foto.startsWith('data:image/')) {
+        fotoAtualBase64 = venda.foto;
+        document.getElementById('preview-foto-img').src = fotoAtualBase64;
+        document.getElementById('preview-foto-box').classList.remove('hidden');
+      } else {
+        removerFotoSelecionada();
+      }
+
+      if (pagas > 0) {
+        const avisoEd = document.getElementById('aviso-edicao-parcelas');
+        avisoEd.textContent = `⚠️ Esta venda já possui ${pagas} parcela(s) paga(s). Alterar valor total, parcelas ou vencimento recalcula as parcelas.`;
+        avisoEd.classList.remove('hidden');
+      }
+      atualizarPreviewParcelas();
+    }
+
+    function cancelarEdicao() {
+      editandoVendaId = null;
+      document.getElementById('form-venda').reset();
+      itensVendaAtual = [{ nome: '', valor: '' }];
+      removerFotoSelecionada();
+      mudarAba('vendas');
+    }
+
+    function sugerirPrimeiroVencimento() {
+      const dataCompra = document.getElementById('venda-data').value;
+      if (dataCompra) {
+        document.getElementById('venda-primeiro-vencimento').value = adicionarMeses(dataCompra, 1);
+        atualizarPreviewParcelas();
+      }
+    }
+
+    function toggleNovoCliente(forcarAbrir = null) {
+      criandoNovoCliente = forcarAbrir !== null ? forcarAbrir : !criandoNovoCliente;
+      document.getElementById('box-select-cliente').classList.toggle('hidden', criandoNovoCliente);
+      document.getElementById('box-novo-cliente').classList.toggle('hidden', !criandoNovoCliente);
+      document.getElementById('btn-atalho-novo').innerHTML = criandoNovoCliente ? '<span>📋</span> Já Cadastrados' : '<span>✍️</span> Digitar Novo';
+    }
+
+    function atualizarPreviewParcelas() {
+      const valor = parseFloat(document.getElementById('venda-valor').value);
+      const qtd = parseInt(document.getElementById('venda-parcelas').value, 10);
+      const primeiroVenc = document.getElementById('venda-primeiro-vencimento').value;
+      const box = document.getElementById('preview-parcelas');
+      const listaEl = document.getElementById('preview-parcelas-lista');
+      if (!valor || valor <= 0 || !primeiroVenc) { box.classList.add('hidden'); return; }
+      listaEl.innerHTML = calcularParcelas(valor, qtd, primeiroVenc).map(p =>
+        `<div class="flex justify-between"><span>Parcela ${p.numero}/${p.totalParcelas} (${formatarDataBR(p.vencimento)})</span><b>${formatarMoeda(p.valor)}</b></div>`
+      ).join('');
+      box.classList.remove('hidden');
+    }
+
+    async function salvarVenda(e) {
+      e.preventDefault();
+      let clienteId = document.getElementById('venda-cliente-id').value;
+      let novoClienteObj = null;
+
+      if (criandoNovoCliente) {
+        const nome = document.getElementById('novo-cliente-nome').value.trim();
+        const whatsapp = limparTelefoneBR(document.getElementById('novo-cliente-whats').value.trim());
+        if (!nome) { alert('Informe o nome da cliente.'); return; }
+        clienteId = gerarId();
+        novoClienteObj = { id: clienteId, nome, whatsapp };
+      } else if (!clienteId) {
+        alert('Selecione uma cliente, busque na agenda ou clique em "Digitar Novo".');
+        return;
+      }
+
+      const itensLimpos = [];
+      for (let i = 0; i < itensVendaAtual.length; i++) {
+        const nomePeca = (itensVendaAtual[i].nome || '').trim();
+        const valorPeca = parseFloat(itensVendaAtual[i].valor);
+        if (!nomePeca || isNaN(valorPeca) || valorPeca <= 0) {
+          alert(`Preencha o nome e um valor válido para a Peça ${i + 1}.`);
+          return;
+        }
+        itensLimpos.push({ nome: nomePeca, valor: Number(valorPeca.toFixed(2)) });
+      }
+
+      const descricao = itensLimpos.map(i => i.nome).join(', ');
+      const valorTotal = Number(itensLimpos.reduce((acc, i) => acc + i.valor, 0).toFixed(2));
+      const dataCompra = document.getElementById('venda-data').value;
+      const qtdParcelas = parseInt(document.getElementById('venda-parcelas').value, 10);
+      const primeiroVenc = document.getElementById('venda-primeiro-vencimento').value;
+
+      if (editandoVendaId) {
+        const venda = db.vendas.find(v => v.id === editandoVendaId);
+        if (!venda) return;
+        const parcelasOriginais = db.parcelas.filter(p => p.vendaId === editandoVendaId).sort((a, b) => a.numero - b.numero);
+        const mudouFinanceiro = (
+          Number(venda.valorTotal) !== valorTotal ||
+          Number(venda.qtdParcelas) !== qtdParcelas ||
+          (parcelasOriginais[0]?.vencimento || '') !== primeiroVenc
+        );
+        const pagas = parcelasOriginais.filter(p => !!p.dataPagamento).length;
+        if (mudouFinanceiro && pagas > 0 && !confirm(`Esta venda já tem ${pagas} parcela(s) paga(s). Recalcular irá reiniciar as parcelas como pendentes. Continuar?`)) return;
+
+        const vendaAtualizada = {
+          id: editandoVendaId,
+          vendedorIdx: vendedorVendaIdx,
+          clienteId,
+          itens: itensLimpos,
+          descricao,
+          foto: fotoAtualBase64 || null,
+          valorTotal,
+          dataCompra,
+          qtdParcelas
+        };
+        const novasParcelas = mudouFinanceiro
+          ? calcularParcelas(valorTotal, qtdParcelas, primeiroVenc).map(p => ({
+              id: gerarId(), vendaId: editandoVendaId, numero: p.numero, totalParcelas: p.totalParcelas, valor: p.valor, vencimento: p.vencimento, dataPagamento: null
+            }))
+          : null;
+
+        if (usarNuvem) {
+          mostrarLoading(true);
+          try {
+            if (novoClienteObj) {
+              const { error } = await sb.from('clientes').upsert(novoClienteObj);
+              if (error) throw error;
+            }
+            const { error: errV } = await sb.from('vendas').upsert(vendaParaSql(vendaAtualizada));
+            if (errV) throw errV;
+            if (novasParcelas) {
+              const { error: errD } = await sb.from('parcelas').delete().eq('venda_id', editandoVendaId);
+              if (errD) throw errD;
+              const { error: errP } = await sb.from('parcelas').insert(novasParcelas.map(parcelaParaSql));
+              if (errP) throw errP;
+            }
+          } catch (err) {
+            mostrarLoading(false);
+            alert('Erro ao atualizar na nuvem: ' + err.message);
+            return;
+          }
+          mostrarLoading(false);
+        }
+
+        if (novoClienteObj) db.clientes.push(novoClienteObj);
+        Object.assign(venda, vendaAtualizada);
+        if (novasParcelas) {
+          db.parcelas = db.parcelas.filter(p => p.vendaId !== editandoVendaId);
+          db.parcelas.push(...novasParcelas);
+        }
+        if (!usarNuvem && !salvarDBLocal()) return;
+
+        editandoVendaId = null;
+        document.getElementById('form-venda').reset();
+        itensVendaAtual = [{ nome: '', valor: '' }];
+        removerFotoSelecionada();
+        atualizarBadgesAtraso();
+        alert('Venda atualizada com sucesso!');
+        mudarAba('vendas');
+        return;
+      }
+
+      const vendaId = gerarId();
+      const novaVenda = {
+        id: vendaId,
+        vendedorIdx: vendedorVendaIdx,
+        clienteId,
+        itens: itensLimpos,
+        descricao,
+        foto: fotoAtualBase64 || null,
+        valorTotal,
+        dataCompra,
+        qtdParcelas
+      };
+      const novasParcelas = calcularParcelas(valorTotal, qtdParcelas, primeiroVenc).map(p => ({
+        id: gerarId(), vendaId, numero: p.numero, totalParcelas: p.totalParcelas, valor: p.valor, vencimento: p.vencimento, dataPagamento: null
+      }));
+
+      if (usarNuvem) {
+        mostrarLoading(true);
+        try {
+          if (novoClienteObj) {
+            const { error } = await sb.from('clientes').upsert(novoClienteObj);
+            if (error) throw error;
+          }
+          const { error: errV } = await sb.from('vendas').insert(vendaParaSql(novaVenda));
+          if (errV) throw errV;
+          const { error: errP } = await sb.from('parcelas').insert(novasParcelas.map(parcelaParaSql));
+          if (errP) throw errP;
+        } catch (err) {
+          mostrarLoading(false);
+          alert('Erro ao salvar na nuvem: ' + err.message);
+          return;
+        }
+        mostrarLoading(false);
+      }
+
+      if (novoClienteObj) db.clientes.push(novoClienteObj);
+      db.vendas.push(novaVenda);
+      db.parcelas.push(...novasParcelas);
+      if (!usarNuvem && !salvarDBLocal()) return;
+
+      document.getElementById('form-venda').reset();
+      document.getElementById('preview-parcelas').classList.add('hidden');
+      document.getElementById('aviso-agenda').classList.add('hidden');
+      itensVendaAtual = [{ nome: '', valor: '' }];
+      removerFotoSelecionada();
+      criandoNovoCliente = false;
+      toggleNovoCliente(false);
+      atualizarBadgesAtraso();
+      alert('Venda registrada e sincronizada com sucesso!');
+      mudarAba('vendas');
+    }
+
+    function renderizarVendas() {
+      document.getElementById('total-vendas-badge').textContent = `${db.vendas.length} venda(s)`;
+      const container = document.getElementById('lista-vendas');
+      if (db.vendas.length === 0) {
+        container.innerHTML = `<div class="bg-white rounded-xl p-8 text-center text-slate-400 text-sm border border-slate-200">Nenhuma venda registrada ainda.</div>`;
+        return;
+      }
+
+      const ordenadas = [...db.vendas].sort((a, b) => b.dataCompra.localeCompare(a.dataCompra));
+      container.innerHTML = ordenadas.map(v => {
+        const cliente = db.clientes.find(c => c.id === v.clienteId);
+        const parcelas = db.parcelas.filter(p => p.vendaId === v.id).sort((a, b) => a.numero - b.numero);
+        const pagas = parcelas.filter(p => !!p.dataPagamento).length;
+        const temFoto = v.foto && v.foto.startsWith('data:image/');
+        const vendNome = nomeVendedor(v.vendedorIdx);
+
+        const htmlItens = (v.itens && v.itens.length > 0)
+          ? v.itens.map(i => `<div class="flex justify-between text-xs text-slate-600"><span>• ${escapeHtml(i.nome)}</span><span class="font-medium text-slate-700">${formatarMoeda(i.valor)}</span></div>`).join('')
+          : `<p class="text-xs text-slate-500">${escapeHtml(v.descricao)}</p>`;
+
+        return `
+          <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 space-y-2.5">
+            <div class="flex justify-between items-start gap-3">
+              <div class="flex items-start gap-3">
+                ${temFoto ? `<img src="${v.foto}" onclick="abrirModalFoto('${v.id}')" alt="Foto da peça" class="w-14 h-14 object-cover rounded-lg border border-slate-200 cursor-pointer shrink-0" />` : ''}
+                <div>
+                  <h3 class="font-bold text-slate-800">${escapeHtml(cliente?.nome)}</h3>
+                  <p class="text-xs text-slate-400 mt-0.5">Compra em ${formatarDataBR(v.dataCompra)}</p>
+                  ${vendNome ? `<span class="inline-block mt-1 text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 px-2 py-0.5 rounded-full">👤 ${escapeHtml(vendNome)}</span>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <p class="font-bold text-teal-700">${formatarMoeda(v.valorTotal)}</p>
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${pagas === parcelas.length ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}">${pagas}/${parcelas.length} pagas</span>
+              </div>
+            </div>
+            <div class="bg-slate-50 rounded-lg p-2.5 border border-slate-100 space-y-1">${htmlItens}</div>
+            <div class="flex justify-between items-center pt-1 text-xs">
+              <div class="flex gap-1 flex-wrap">
+                ${parcelas.map(p => {
+                  const st = statusParcela(p);
+                  const cor = st === 'paga' ? 'bg-emerald-500 text-white' : (st === 'atrasada' ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-700');
+                  return `<span title="Venc: ${formatarDataBR(p.vencimento)}" class="${cor} px-1.5 py-0.5 rounded font-semibold">${p.numero}ª</span>`;
+                }).join('')}
+              </div>
+              <div class="flex gap-3 items-center shrink-0">
+                <button onclick="editarVenda('${v.id}')" class="text-teal-700 hover:underline font-semibold">Editar</button>
+                <button onclick="excluirVenda('${v.id}')" class="text-rose-600 hover:underline font-medium">Excluir</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function excluirVenda(vendaId) {
+      if (!confirm('Tem certeza que deseja excluir esta venda e todas as parcelas dela?')) return;
+      if (usarNuvem) {
+        mostrarLoading(true);
+        const { error } = await sb.from('vendas').delete().eq('id', vendaId);
+        mostrarLoading(false);
+        if (error) { alert('Erro ao excluir: ' + error.message); return; }
+      }
+      db.vendas = db.vendas.filter(v => v.id !== vendaId);
+      db.parcelas = db.parcelas.filter(p => p.vendaId !== vendaId);
+      if (!usarNuvem) salvarDBLocal();
+      atualizarBadgesAtraso();
+      renderizarVendas();
+    }
+
+    async function carregarDadosExemplo() {
+      const hoje = hojeStr();
+      const c1 = gerarId(), c2 = gerarId();
+      const novosCli = [
+        { id: c1, nome: 'Mariana Silva', whatsapp: '11999991111' },
+        { id: c2, nome: 'Juliana Costa', whatsapp: '11988882222' }
+      ];
+      const v1 = gerarId(), v2 = gerarId();
+      const mesPassado = adicionarMeses(hoje, -2);
+      const novasVen = [
+        { id: v1, vendedorIdx: 0, clienteId: c1, itens: [{ nome: 'Pulseira Elo Português', valor: 160 }, { nome: 'Anel Solitário', valor: 80 }], descricao: 'Pulseira Elo Português, Anel Solitário', foto: null, valorTotal: 240, dataCompra: mesPassado, qtdParcelas: 3 },
+        { id: v2, vendedorIdx: 1, clienteId: c2, itens: [{ nome: 'Colar Ponto de Luz', valor: 100 }, { nome: 'Brinco Ponto de Luz', valor: 50 }], descricao: 'Colar Ponto de Luz, Brinco Ponto de Luz', foto: null, valorTotal: 150, dataCompra: hoje, qtdParcelas: 2 }
+      ];
+      const novasPar = [
+        { id: gerarId(), vendaId: v1, numero: 1, totalParcelas: 3, valor: 80, vencimento: adicionarMeses(mesPassado, 1), dataPagamento: adicionarMeses(mesPassado, 1) },
+        { id: gerarId(), vendaId: v1, numero: 2, totalParcelas: 3, valor: 80, vencimento: adicionarMeses(hoje, 0).slice(0, 8) + '05', dataPagamento: null },
+        { id: gerarId(), vendaId: v1, numero: 3, totalParcelas: 3, valor: 80, vencimento: adicionarMeses(hoje, 1), dataPagamento: null },
+        { id: gerarId(), vendaId: v2, numero: 1, totalParcelas: 2, valor: 75, vencimento: hoje, dataPagamento: null },
+        { id: gerarId(), vendaId: v2, numero: 2, totalParcelas: 2, valor: 75, vencimento: adicionarMeses(hoje, 1), dataPagamento: null }
+      ];
+
+      if (usarNuvem) {
+        mostrarLoading(true);
+        try {
+          await sb.from('clientes').insert(novosCli);
+          await sb.from('vendas').insert(novasVen.map(vendaParaSql));
+          await sb.from('parcelas').insert(novasPar.map(parcelaParaSql));
+        } catch (err) {
+          mostrarLoading(false);
+          alert('Erro ao inserir dados de exemplo: ' + err.message);
+          return;
+        }
+        mostrarLoading(false);
+      }
+
+      db.clientes.push(...novosCli);
+      db.vendas.push(...novasVen);
+      db.parcelas.push(...novasPar);
+      if (!usarNuvem) salvarDBLocal();
+      atualizarBadgesAtraso();
+      renderizarRelatorios();
+      alert('Dados de exemplo carregados!');
+    }
+
+    function exportarBackup() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup-pratas-${hojeStr()}.json`;
+      a.click();
+    }
+
+    async function limparTudo() {
+      if (!confirm('Atenção: isso apagará todas as vendas e clientes salvos. Continuar?')) return;
+      if (usarNuvem) {
+        mostrarLoading(true);
+        await sb.from('parcelas').delete().neq('id', '');
+        await sb.from('vendas').delete().neq('id', '');
+        await sb.from('clientes').delete().neq('id', '');
+        mostrarLoading(false);
+      }
+      db = { vendedores: db.vendedores, clientes: [], vendas: [], parcelas: [] };
+      if (!usarNuvem) salvarDBLocal();
+      atualizarBadgesAtraso();
+      renderizarRelatorios();
+    }
+
+    inicializarApp();
+  </script>
+</body>
+</html>
