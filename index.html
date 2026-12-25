@@ -274,6 +274,50 @@
 
   </main>
 
+  <!-- Modal Receber Parcela (Valor diferente / parcial / adiantamento) -->
+  <div id="modal-receber" onclick="fecharModalReceber()" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <form onsubmit="confirmarRecebimento(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+      <div class="flex items-start justify-between border-b border-slate-100 pb-2.5">
+        <div>
+          <h2 class="text-base font-bold text-slate-800">💰 Registrar Recebimento</h2>
+          <p id="rec-info-cliente" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button type="button" onclick="fecharModalReceber()" class="text-slate-400 hover:text-slate-600 font-bold px-2">✕</button>
+      </div>
+
+      <div class="bg-slate-50 rounded-xl p-3 border border-slate-200 flex justify-between items-center text-xs">
+        <span class="text-slate-600 font-medium">Valor programado da parcela:</span>
+        <b id="rec-valor-programado" class="text-sm text-slate-800">R$ 0,00</b>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Valor Recebido (R$)</label>
+          <input type="number" id="rec-valor" step="0.01" min="0.01" required oninput="atualizarOpcoesRecebimento()" class="w-full border border-teal-400 rounded-xl px-3 py-2.5 text-sm font-bold text-teal-800 focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Data Pagamento</label>
+          <input type="date" id="rec-data" required class="w-full border border-slate-300 rounded-xl px-2.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+      </div>
+
+      <!-- Opções automáticas quando o valor é diferente do programado -->
+      <div id="rec-box-diferenca" class="hidden rounded-xl p-3.5 border space-y-2.5 text-xs">
+        <p id="rec-texto-diferenca" class="font-bold"></p>
+        <div id="rec-opcoes-lista" class="space-y-2"></div>
+        <div id="rec-box-data-restante" class="hidden pt-1 border-t border-amber-200/70">
+          <label class="block text-[11px] font-semibold text-slate-700 mb-1">Vencimento do valor restante:</label>
+          <input type="date" id="rec-data-restante" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-500" />
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-1">
+        <button type="button" onclick="fecharModalReceber()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-3 rounded-xl text-xs">Cancelar</button>
+        <button type="submit" class="w-2/3 bg-teal-700 hover:bg-teal-800 text-white font-bold py-3 rounded-xl shadow text-sm">Confirmar</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Modal Vendedor -->
   <div id="modal-vendedor" onclick="tentarFecharModalVendedor()" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4" onclick="event.stopPropagation()">
@@ -362,6 +406,7 @@
     let itensVendaAtual = [{ nome: '', valor: '' }];
     let vendedorAtivoIdx = null;
     let vendedorVendaIdx = 0;
+    let parcelaRecebendoId = null;
 
     function mostrarLoading(ativo) {
       document.getElementById('loading-overlay').classList.toggle('hidden', !ativo);
@@ -906,7 +951,7 @@
               </div>
               <div class="flex gap-1.5">
                 ${wa ? `<a href="${wa}" target="_blank" class="bg-emerald-500 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Cobrar</a>` : ''}
-                <button onclick="darBaixaParcela('${p.id}')" class="bg-teal-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Pagar</button>
+                <button onclick="abrirModalReceber('${p.id}')" class="bg-teal-700 text-white text-xs px-2.5 py-1.5 rounded-lg font-semibold">Pagar</button>
               </div>
             </div>
           `;
@@ -1012,7 +1057,7 @@
               <div class="flex gap-2 ml-auto">
                 ${st !== 'paga' ? `
                   ${wa ? `<a href="${wa}" target="_blank" class="bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold px-3 py-2 rounded-lg flex items-center gap-1">💬 Cobrar</a>` : ''}
-                  <button onclick="darBaixaParcela('${p.id}')" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-3 py-2 rounded-lg">✔ Receber</button>
+                  <button onclick="abrirModalReceber('${p.id}')" class="bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold px-3 py-2 rounded-lg">✔ Receber</button>
                 ` : `<button onclick="estornarParcela('${p.id}')" class="text-xs text-slate-500 underline px-2 py-1">Desfazer pagamento</button>`}
               </div>
             </div>
@@ -1021,19 +1066,229 @@
       }).join('');
     }
 
-    async function darBaixaParcela(parcelaId) {
+    // ================= MODAL RECEBER (PARCIAL / VALOR DIFERENTE) =================
+    function abrirModalReceber(parcelaId) {
       const p = db.parcelas.find(x => x.id === parcelaId);
       if (!p) return;
-      const novaData = hojeStr();
+      const venda = db.vendas.find(v => v.id === p.vendaId);
+      const cliente = db.clientes.find(c => c.id === venda?.clienteId);
+
+      parcelaRecebendoId = parcelaId;
+      document.getElementById('rec-info-cliente').textContent = `${cliente?.nome || ''} • Parcela ${p.numero}/${p.totalParcelas}`;
+      document.getElementById('rec-valor-programado').textContent = formatarMoeda(p.valor);
+      document.getElementById('rec-valor').value = Number(p.valor).toFixed(2);
+      document.getElementById('rec-data').value = hojeStr();
+      document.getElementById('rec-data-restante').value = p.vencimento >= hojeStr() ? p.vencimento : hojeStr();
+
+      atualizarOpcoesRecebimento();
+      document.getElementById('modal-receber').classList.remove('hidden');
+    }
+
+    function fecharModalReceber() {
+      parcelaRecebendoId = null;
+      document.getElementById('modal-receber').classList.add('hidden');
+    }
+
+    function parcelasFuturasEmAberto(parcelaAtual) {
+      return db.parcelas
+        .filter(x => x.vendaId === parcelaAtual.vendaId && !x.dataPagamento && x.id !== parcelaAtual.id)
+        .sort((a, b) => a.numero - b.numero || a.vencimento.localeCompare(b.vencimento));
+    }
+
+    function atualizarOpcoesRecebimento() {
+      const p = db.parcelas.find(x => x.id === parcelaRecebendoId);
+      if (!p) return;
+
+      const valorDigitado = parseFloat(document.getElementById('rec-valor').value);
+      const box = document.getElementById('rec-box-diferenca');
+      const textoDif = document.getElementById('rec-texto-diferenca');
+      const lista = document.getElementById('rec-opcoes-lista');
+      const boxDataRestante = document.getElementById('rec-box-data-restante');
+
+      boxDataRestante.classList.add('hidden');
+      if (isNaN(valorDigitado) || valorDigitado <= 0) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      const progCent = Math.round(Number(p.valor) * 100);
+      const digCent = Math.round(valorDigitado * 100);
+      const diffCent = digCent - progCent;
+
+      if (diffCent === 0) {
+        box.classList.add('hidden');
+        return;
+      }
+
+      const futuras = parcelasFuturasEmAberto(p);
+      box.classList.remove('hidden');
+
+      if (diffCent < 0) {
+        const falta = Math.abs(diffCent) / 100;
+        box.className = 'rounded-xl p-3.5 border space-y-2.5 text-xs bg-amber-50 border-amber-200';
+        textoDif.className = 'font-bold text-amber-900';
+        textoDif.textContent = `Faltam ${formatarMoeda(falta)}. O que fazer com o restante?`;
+
+        let html = `
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="rec-acao" value="restante" checked onchange="toggleDataRestante()" class="mt-0.5 accent-teal-700" />
+            <span class="text-slate-700"><b>Deixar ${formatarMoeda(falta)} em aberto</b> para cobrar depois</span>
+          </label>
+        `;
+        if (futuras.length > 0) {
+          const prox = futuras[0];
+          const novoValorProx = (Math.round(prox.valor * 100) + Math.abs(diffCent)) / 100;
+          html += `
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="radio" name="rec-acao" value="somar_proxima" onchange="toggleDataRestante()" class="mt-0.5 accent-teal-700" />
+              <span class="text-slate-700"><b>Somar na parcela ${prox.numero}/${prox.totalParcelas}</b> (fica ${formatarMoeda(novoValorProx)})</span>
+            </label>
+          `;
+        }
+        html += `
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="rec-acao" value="desconto" onchange="toggleDataRestante()" class="mt-0.5 accent-teal-700" />
+            <span class="text-slate-700"><b>Dar desconto de ${formatarMoeda(falta)}</b> (quitar esta parcela)</span>
+          </label>
+        `;
+        lista.innerHTML = html;
+        toggleDataRestante();
+      } else {
+        const sobra = diffCent / 100;
+        box.className = 'rounded-xl p-3.5 border space-y-2.5 text-xs bg-emerald-50 border-emerald-200';
+        textoDif.className = 'font-bold text-emerald-900';
+        textoDif.textContent = `Pagou ${formatarMoeda(sobra)} a mais. O que fazer com a diferença?`;
+
+        let html = '';
+        if (futuras.length > 0) {
+          html += `
+            <label class="flex items-start gap-2 cursor-pointer">
+              <input type="radio" name="rec-acao" value="abater_proximas" checked class="mt-0.5 accent-teal-700" />
+              <span class="text-slate-700"><b>Abater ${formatarMoeda(sobra)}</b> da(s) próxima(s) parcela(s) em aberto</span>
+            </label>
+          `;
+        }
+        html += `
+          <label class="flex items-start gap-2 cursor-pointer">
+            <input type="radio" name="rec-acao" value="acrescimo" ${futuras.length === 0 ? 'checked' : ''} class="mt-0.5 accent-teal-700" />
+            <span class="text-slate-700"><b>Registrar como acréscimo / juros</b> (não abater das próximas)</span>
+          </label>
+        `;
+        lista.innerHTML = html;
+      }
+    }
+
+    function toggleDataRestante() {
+      const sel = document.querySelector('input[name="rec-acao"]:checked');
+      document.getElementById('rec-box-data-restante').classList.toggle('hidden', !sel || sel.value !== 'restante');
+    }
+
+    async function confirmarRecebimento(e) {
+      e.preventDefault();
+      const p = db.parcelas.find(x => x.id === parcelaRecebendoId);
+      if (!p) return;
+
+      const valorRecebido = Number(parseFloat(document.getElementById('rec-valor').value).toFixed(2));
+      const dataPag = document.getElementById('rec-data').value || hojeStr();
+      if (isNaN(valorRecebido) || valorRecebido <= 0) {
+        alert('Informe um valor recebido válido.');
+        return;
+      }
+
+      const progCent = Math.round(Number(p.valor) * 100);
+      const recCent = Math.round(valorRecebido * 100);
+      const diffCent = recCent - progCent;
+      const acao = document.querySelector('input[name="rec-acao"]:checked')?.value || 'exato';
+
+      let novaParcelaRestante = null;
+      const parcelasAtualizar = [];
+      const idsExcluir = [];
+
+      if (diffCent < 0) {
+        const faltaCent = Math.abs(diffCent);
+        if (acao === 'restante') {
+          const vencRestante = document.getElementById('rec-data-restante').value || p.vencimento;
+          novaParcelaRestante = {
+            id: gerarId(),
+            vendaId: p.vendaId,
+            numero: p.numero,
+            totalParcelas: p.totalParcelas,
+            valor: faltaCent / 100,
+            vencimento: vencRestante,
+            dataPagamento: null
+          };
+        } else if (acao === 'somar_proxima') {
+          const futuras = parcelasFuturasEmAberto(p);
+          if (futuras.length > 0) {
+            const prox = futuras[0];
+            parcelasAtualizar.push({
+              id: prox.id,
+              valor: (Math.round(Number(prox.valor) * 100) + faltaCent) / 100
+            });
+          }
+        }
+      } else if (diffCent > 0 && acao === 'abater_proximas') {
+        let sobraCent = diffCent;
+        const futuras = parcelasFuturasEmAberto(p);
+        for (const prox of futuras) {
+          if (sobraCent <= 0) break;
+          const proxCent = Math.round(Number(prox.valor) * 100);
+          if (sobraCent >= proxCent) {
+            idsExcluir.push(prox.id);
+            sobraCent -= proxCent;
+          } else {
+            parcelasAtualizar.push({
+              id: prox.id,
+              valor: (proxCent - sobraCent) / 100
+            });
+            sobraCent = 0;
+          }
+        }
+      }
 
       if (usarNuvem) {
         mostrarLoading(true);
-        const { error } = await sb.from('parcelas').update({ data_pagamento: novaData }).eq('id', parcelaId);
+        try {
+          const { error: errP } = await sb.from('parcelas')
+            .update({ valor: valorRecebido, data_pagamento: dataPag })
+            .eq('id', p.id);
+          if (errP) throw errP;
+
+          if (novaParcelaRestante) {
+            const { error: errIns } = await sb.from('parcelas').insert(parcelaParaSql(novaParcelaRestante));
+            if (errIns) throw errIns;
+          }
+
+          for (const upd of parcelasAtualizar) {
+            const { error: errUpd } = await sb.from('parcelas').update({ valor: upd.valor }).eq('id', upd.id);
+            if (errUpd) throw errUpd;
+          }
+
+          if (idsExcluir.length > 0) {
+            const { error: errDel } = await sb.from('parcelas').delete().in('id', idsExcluir);
+            if (errDel) throw errDel;
+          }
+        } catch (err) {
+          mostrarLoading(false);
+          alert('Erro ao salvar recebimento na nuvem: ' + err.message);
+          return;
+        }
         mostrarLoading(false);
-        if (error) { alert('Erro ao registrar pagamento: ' + error.message); return; }
       }
-      p.dataPagamento = novaData;
+
+      p.valor = valorRecebido;
+      p.dataPagamento = dataPag;
+      if (novaParcelaRestante) db.parcelas.push(novaParcelaRestante);
+      for (const upd of parcelasAtualizar) {
+        const alvo = db.parcelas.find(x => x.id === upd.id);
+        if (alvo) alvo.valor = upd.valor;
+      }
+      if (idsExcluir.length > 0) {
+        db.parcelas = db.parcelas.filter(x => !idsExcluir.includes(x.id));
+      }
+
       if (!usarNuvem) salvarDBLocal();
+      fecharModalReceber();
       atualizarBadgesAtraso();
       renderizarTelaAtual();
     }
@@ -1330,7 +1585,7 @@
       const ordenadas = [...db.vendas].sort((a, b) => b.dataCompra.localeCompare(a.dataCompra));
       container.innerHTML = ordenadas.map(v => {
         const cliente = db.clientes.find(c => c.id === v.clienteId);
-        const parcelas = db.parcelas.filter(p => p.vendaId === v.id).sort((a, b) => a.numero - b.numero);
+        const parcelas = db.parcelas.filter(p => p.vendaId === v.id).sort((a, b) => a.numero - b.numero || a.vencimento.localeCompare(b.vencimento));
         const pagas = parcelas.filter(p => !!p.dataPagamento).length;
         const temFoto = v.foto && v.foto.startsWith('data:image/');
         const vendNome = nomeVendedor(v.vendedorIdx);
@@ -1361,7 +1616,7 @@
                 ${parcelas.map(p => {
                   const st = statusParcela(p);
                   const cor = st === 'paga' ? 'bg-emerald-500 text-white' : (st === 'atrasada' ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-700');
-                  return `<span title="Venc: ${formatarDataBR(p.vencimento)}" class="${cor} px-1.5 py-0.5 rounded font-semibold">${p.numero}ª</span>`;
+                  return `<span title="${formatarMoeda(p.valor)} • Venc: ${formatarDataBR(p.vencimento)}" class="${cor} px-1.5 py-0.5 rounded font-semibold">${p.numero}ª</span>`;
                 }).join('')}
               </div>
               <div class="flex gap-3 items-center shrink-0">
@@ -1413,9 +1668,12 @@
       if (usarNuvem) {
         mostrarLoading(true);
         try {
-          await sb.from('clientes').insert(novosCli);
-          await sb.from('vendas').insert(novasVen.map(vendaParaSql));
-          await sb.from('parcelas').insert(novasPar.map(parcelaParaSql));
+          const { error: e1 } = await sb.from('clientes').insert(novosCli);
+          if (e1) throw e1;
+          const { error: e2 } = await sb.from('vendas').insert(novasVen.map(vendaParaSql));
+          if (e2) throw e2;
+          const { error: e3 } = await sb.from('parcelas').insert(novasPar.map(parcelaParaSql));
+          if (e3) throw e3;
         } catch (err) {
           mostrarLoading(false);
           alert('Erro ao inserir dados de exemplo: ' + err.message);
